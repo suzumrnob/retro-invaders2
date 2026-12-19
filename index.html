@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>レトロ・インベーダー2</title>
+<link href="https://fonts.googleapis.com/css2?family=DotGothic16&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#120a1e;--cab:#2a1840;--ink:#f2ecff;--acc:#ff4f7b;--grn:#5cff8a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:radial-gradient(circle at 50% 0,#3a2160,var(--bg) 70%);color:var(--ink);font:16px/1.5 "DotGothic16",system-ui,sans-serif;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:16px;overflow-x:clip}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+h1{font-size:clamp(28px,6vw,46px);line-height:1.05;margin:4px 0 12px;color:var(--grn);text-shadow:0 0 12px #5cff8a88;letter-spacing:.04em}
+.cab{width:min(100%,560px);background:var(--cab);border-radius:20px;padding:14px;box-shadow:0 0 0 4px #4a2a70,0 20px 60px #000a}
+.hud{display:flex;justify-content:space-between;font-size:16px;padding:0 6px 8px;color:var(--ink)}
+.hud b{color:var(--acc)}
+.scr{position:relative;border-radius:10px;overflow:hidden;background:#000;box-shadow:inset 0 0 30px #5cff8a33}
+canvas{display:block;width:100%;height:auto;image-rendering:pixelated}
+.ov{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#000c;text-align:center;padding:16px}
+.ov[hidden]{display:none}
+.ov h2{margin:0;font-size:clamp(24px,5vw,36px);color:var(--grn)}
+.ov p{margin:0;font-size:15px;max-width:34ch}
+button{font:inherit;font-size:18px;min-height:44px;padding:8px 22px;border:0;border-radius:10px;background:var(--acc);color:#fff;cursor:pointer}
+button:focus-visible{outline:3px solid var(--grn);outline-offset:2px}
+.pad{display:grid;grid-template-columns:1fr 1.3fr 1fr;gap:10px;margin-top:12px}
+.pad button{font-size:22px;min-height:56px;background:#4a2a70;touch-action:none;user-select:none;-webkit-user-select:none}
+.pad .fire{background:var(--acc)}
+.help{font-size:14px;opacity:.8;margin:12px 0 0;text-align:center}
+</style>
+</head>
+<body>
+<h1>レトロ・インベーダー2</h1>
+<div class="cab">
+<div class="hud"><span>SCORE <b id="sc">0</b></span><span>HI <b id="hi">0</b></span><span>WAVE <b id="wv">1</b></span><span id="lv">♥♥♥</span></div>
+<div class="scr">
+<canvas id="c" width="224" height="256"></canvas>
+<div class="ov" id="ov">
+<h2 id="ovt">レトロ・インベーダー2</h2>
+<p id="ovp">← → で移動、スペースで発射。エイリアンを全部倒すと次のウェーブへ。上のUFOを撃つと破片が飛び散り、下のエイリアンもまとめて倒せる！</p>
+<button id="go">スタート</button>
+</div>
+</div>
+<div class="pad">
+<button id="bl" aria-label="左へ">◀</button>
+<button id="bf" class="fire" aria-label="発射">発射</button>
+<button id="br" aria-label="右へ">▶</button>
+</div>
+</div>
+<p class="help">キーボード：← → / A D で移動、スペースで発射、P で一時停止</p>
+<script>
+{
+const cv=document.getElementById('c'),x=cv.getContext('2d'),W=224,H=256;
+const $=i=>document.getElementById(i);
+const S={
+a:[["00011000","00111100","01111110","11011011","11111111","00100100","01011010","10100101"],
+["00011000","00111100","01111110","11011011","11111111","01011010","10000001","01000010"]],
+b:[["0010000100","0001111000","0011111100","0110110110","1111111111","1011111101","1010000101","0001001000"],
+["0010000100","1001111001","1011111101","1110110111","1111111111","0011111100","0010000100","0100000010"]],
+c:[["0000111100","0111111110","1111111111","1100110011","1111111111","0011001100","0110110110","1100000011"],
+["0000111100","0111111110","1111111111","1100110011","1111111111","0001111000","0011001100","0001001000"]],
+p:[["0000010000","0000111000","0000111000","0111111110","1111111111","1111111111","1111111111"]],
+u:[["0000011110000","0001111111100","0011111111110","0110110110110","1111111111111","0011100011100","0001000001000"]]
+};
+const COL={a:'#ff8fd0',b:'#7fd8ff',c:'#5cff8a'},PTS={a:30,b:20,c:10};
+function spr(m,px,py,col){x.fillStyle=col;for(let r=0;r<m.length;r++)for(let k=0;k<m[r].length;k++)if(m[r][k]==='1')x.fillRect(px+k,py+r,1,1)}
+let ac=null;function snd(f,d,t='square',v=.05){try{ac=ac||new AudioContext();const o=ac.createOscillator(),g=ac.createGain();o.type=t;o.frequency.value=f;g.gain.value=v;o.connect(g);g.connect(ac.destination);const n=ac.currentTime;g.gain.exponentialRampToValueAtTime(.0001,n+d);o.frequency.exponentialRampToValueAtTime(Math.max(40,f/3),n+d);o.start();o.stop(n+d)}catch(e){}}
+let hi=0;try{hi=+localStorage.getItem('rv2-hi')||0}catch(e){}
+$('hi').textContent=hi;
+let G,keys={},state='title',beat=0;
+function newWave(w){
+const al=[];const rows=['a','b','b','c','c'];
+for(let r=0;r<5;r++)for(let k=0;k<11;k++)al.push({t:rows[r],x:16+k*16,y:40+r*14+Math.min(w-1,6)*6,alive:1});
+G.al=al;G.dir=1;G.step=0;G.frame=0;G.eb=[];G.pb=null;G.ufo=null;G.boom=[];G.deb=[];G.falls=[];G.shake=0;G.flash=0;
+G.bunk=[];for(let i=0;i<4;i++){const bx=22+i*50;for(let r=0;r<12;r++)for(let k=0;k<22;k++){if(r<3&&(k<3-r||k>18+r))continue;if(r>8&&k>6&&k<15)continue;G.bunk.push({x:bx+k,y:200+r})}}
+}
+function start(){G={score:0,lives:3,wave:1,px:W/2-5,inv:0};newWave(1);state='play';$('ov').hidden=true;hud()}
+function hud(){$('sc').textContent=G.score;$('wv').textContent=G.wave;$('lv').textContent='♥'.repeat(Math.max(0,G.lives));if(G.score>hi){hi=G.score;$('hi').textContent=hi;try{localStorage.setItem('rv2-hi',hi)}catch(e){}}}
+function over(t,p,b){state='over';$('ovt').textContent=t;$('ovp').textContent=p;$('go').textContent=b;$('ov').hidden=false}
+const DC=['#ff4f7b','#ffd23f','#ffffff','#ff8fd0','#ff9a3c'];
+function ufoBurst(cx,cy){G.shake=14;G.flash=6;
+for(let i=0;i<70;i++){const k=i<16,an=Math.random()*Math.PI*2,sp=.8+Math.random()*3.2;
+G.deb.push({k,x:cx,y:cy,vx:Math.cos(an)*sp,vy:Math.sin(an)*sp*.6+(k?1.2+Math.random()*1.2:.3),s:k?2:1,c:k?DC[Math.random()*2|0]:DC[Math.random()*DC.length|0],life:k?220:40+Math.random()*50})}
+snd(90,.8,'sawtooth',.12);setTimeout(()=>snd(160,.5,'square',.08),80);setTimeout(()=>snd(60,.9,'sawtooth',.1),160)}
+function updDebris(){
+for(let i=G.deb.length-1;i>=0;i--){const d=G.deb[i];d.x+=d.vx;d.y+=d.vy;d.vy+=.03;d.vx*=.995;d.life--;
+if(d.life<=0||d.y>238||d.x<-4||d.x>W+4){G.deb.splice(i,1);continue}
+if(d.k&&d.y>=198&&hitBunker(d.x,d.y,d.s,d.s)){G.deb.splice(i,1);continue}
+if(d.k)for(const a of G.al){if(!a.alive)continue;const w=S[a.t][0][0].length;
+if(d.x+d.s>=a.x&&d.x<=a.x+w&&d.y+d.s>=a.y&&d.y<=a.y+8){a.alive=0;a.fall=1;G.score+=PTS[a.t];G.falls.push({t:a.t,f:G.frame,x:a.x,y:a.y,vy:-.6,vx:d.vx*.4,r:0,life:70});G.boom.push({x:a.x,y:a.y,t:12});snd(300+Math.random()*300,.1,'square',.04);hud();G.deb.splice(i,1);break}}}
+for(let i=G.falls.length-1;i>=0;i--){const f=G.falls[i];f.y+=f.vy;f.vy+=.08;f.x+=f.vx;f.life--;if(f.life<=0||f.y>H)G.falls.splice(i,1)}
+if(G.shake>0)G.shake--;if(G.flash>0)G.flash--}
+function fire(){if(state!=='play'||G.pb)return;G.pb={x:G.px+5,y:226};snd(880,.12)}
+function hitBunker(bx,by,w,h){for(let i=G.bunk.length-1;i>=0;i--){const p=G.bunk[i];if(p.x>=bx-1&&p.x<=bx+w&&p.y>=by-1&&p.y<=by+h){
+for(let j=G.bunk.length-1;j>=0;j--){const q=G.bunk[j];if(Math.abs(q.x-p.x)<=1+Math.random()*1.5&&Math.abs(q.y-p.y)<=1+Math.random()*1.5)G.bunk.splice(j,1)}return true}}return false}
+function update(){
+if(state!=='play')return;
+if(G.inv>0)G.inv--;
+if(keys.l)G.px=Math.max(4,G.px-1.6);if(keys.r)G.px=Math.min(W-14,G.px+1.6);
+if(G.pb){G.pb.y-=4;const b=G.pb;
+if(b.y<16)G.pb=null;
+else if(hitBunker(b.x,b.y,1,4))G.pb=null;
+else{for(const a of G.al){if(!a.alive)continue;const w=S[a.t][0][0].length;if(b.x>=a.x&&b.x<=a.x+w&&b.y<=a.y+8&&b.y+4>=a.y){a.alive=0;G.pb=null;G.score+=PTS[a.t];G.boom.push({x:a.x,y:a.y,t:12});snd(220,.15,'sawtooth');hud();break}}
+if(G.pb&&G.ufo&&b.y<G.ufo.y+7&&b.x>=G.ufo.x&&b.x<=G.ufo.x+13){const v=[50,100,150,300][Math.random()*4|0];G.score+=v;G.boom.push({x:G.ufo.x,y:G.ufo.y,t:30,txt:v});ufoBurst(G.ufo.x+6,G.ufo.y+3);G.ufo=null;G.pb=null;snd(120,.4,'sawtooth',.08);hud()}}
+}
+updDebris();
+const live=G.al.filter(a=>a.alive);
+if(!live.length&&!G.deb.length){G.wave++;newWave(G.wave);snd(660,.3,'triangle');hud();return}
+if(!live.length)return;
+const iv=Math.max(2,Math.floor(live.length/1.2)-G.wave);
+if(++G.step>=iv){G.step=0;G.frame^=1;beat=(beat+1)%4;snd([110,98,87,82][beat],.08,'square',.06);
+let edge=false;for(const a of live){const nx=a.x+G.dir*2;if(nx<2||nx+10>W-2)edge=true}
+if(edge){G.dir*=-1;for(const a of live)a.y+=6}else for(const a of live)a.x+=G.dir*2;
+for(const a of live){if(a.y+8>=200)hitBunker(a.x,a.y,10,8);if(a.y+8>=226){G.lives=0;hud();over('ゲームオーバー','エイリアンに地上まで侵入された！','もう一度')}}
+}
+if(Math.random()<.02+G.wave*.004&&G.eb.length<3+G.wave){
+const cols={};for(const a of live){const k=Math.round(a.x);if(!cols[k]||cols[k].y<a.y)cols[k]=a}
+const c=Object.values(cols);const s=c[Math.random()*c.length|0];if(s)G.eb.push({x:s.x+4,y:s.y+8,z:0})}
+for(let i=G.eb.length-1;i>=0;i--){const e=G.eb[i];e.y+=1.6+G.wave*.1;e.z++;
+if(e.y>240||hitBunker(e.x,e.y,1,5)){G.eb.splice(i,1);continue}
+if(G.pb&&Math.abs(G.pb.x-e.x)<3&&Math.abs(G.pb.y-e.y)<5){G.eb.splice(i,1);G.pb=null;continue}
+if(!G.inv&&e.y+5>=226&&e.y<=233&&e.x>=G.px&&e.x<=G.px+10){G.eb.splice(i,1);G.lives--;G.inv=90;G.boom.push({x:G.px,y:226,t:30});snd(60,.6,'sawtooth',.1);hud();
+if(G.lives<=0)over('ゲームオーバー','スコア '+G.score+'　ウェーブ '+G.wave+' まで到達','もう一度')}}
+if(!G.ufo&&Math.random()<.0025){const d=Math.random()<.5?1:-1;G.ufo={x:d>0?-14:W,y:22,d}}
+if(G.ufo){G.ufo.x+=G.ufo.d*.8;if(G.ufo.x<-16||G.ufo.x>W+2)G.ufo=null;else if((G.ufo.x|0)%8===0)snd(440,.05,'sine',.02)}
+for(let i=G.boom.length-1;i>=0;i--)if(--G.boom[i].t<=0)G.boom.splice(i,1);
+}
+const stars=Array.from({length:40},()=>({x:Math.random()*W,y:Math.random()*H,s:Math.random()}));
+function draw(){
+x.setTransform(1,0,0,1,0,0);x.fillStyle='#000';x.fillRect(0,0,W,H);
+if(G&&G.shake){x.translate((Math.random()-.5)*G.shake*.5,(Math.random()-.5)*G.shake*.5)}
+for(const s of stars){x.fillStyle=`rgba(255,255,255,${.15+s.s*.35})`;x.fillRect(s.x|0,s.y|0,1,1)}
+x.fillStyle='#5cff8a';x.fillRect(0,240,W,1);
+if(!G){drawDemo();return}
+for(const p of G.bunk){x.fillStyle='#5cff8a';x.fillRect(p.x,p.y,1,1)}
+for(const a of G.al)if(a.alive)spr(S[a.t][G.frame],a.x|0,a.y|0,COL[a.t]);
+if(G.ufo)spr(S.u[0],G.ufo.x|0,G.ufo.y,'#ff4f7b');
+if(state!=='over'||G.lives>0)if(!(G.inv&&(G.inv>>3)&1))spr(S.p[0],G.px|0,226,'#f2ecff');
+if(G.pb){x.fillStyle='#fff';x.fillRect(G.pb.x|0,G.pb.y|0,1,4)}
+for(const d of G.deb){x.fillStyle=d.c;x.fillRect(d.x|0,d.y|0,d.s,d.s);x.globalAlpha=.35;x.fillRect((d.x-d.vx*2)|0,(d.y-d.vy*2)|0,d.s,d.s);x.globalAlpha=1}
+for(const f of G.falls){x.globalAlpha=Math.max(0,f.life/70);x.save();x.translate(f.x+5,f.y+4);x.rotate(f.r+=.15);spr(S[f.t][f.f],-5,-4,'#ffd23f');x.restore();x.globalAlpha=1}
+for(const e of G.eb){x.fillStyle='#ffd23f';const o=(e.z>>2)&1;x.fillRect(e.x|0,e.y|0,1,5);x.fillRect((e.x|0)+(o?1:-1),(e.y|0)+2,1,1)}
+for(const b of G.boom){if(b.txt){x.fillStyle='#ff4f7b';x.font='8px monospace';x.fillText(b.txt,b.x,b.y+7)}else{x.fillStyle='#ffd23f';for(let i=0;i<8;i++){const an=i*Math.PI/4,r=(14-b.t)*.6+2;x.fillRect(b.x+5+Math.cos(an)*r|0,b.y+4+Math.sin(an)*r|0,1,1)}}}
+for(let i=0;i<G.lives-1;i++)spr(S.p[0],4+i*14,245,'#f2ecff');
+if(G.flash){x.fillStyle=`rgba(255,240,200,${G.flash/10})`;x.fillRect(-10,-10,W+20,H+20)}
+}
+let df=0;
+function drawDemo(){df++;const f=(df>>5)&1;
+[['a',60],['b',90],['c',120]].forEach(([t,y])=>{spr(S[t][f],70,y,COL[t]);x.fillStyle='#f2ecff';x.font='8px monospace';x.fillText('= '+PTS[t]+' PTS',92,y+7)});
+spr(S.u[0],66,150,'#ff4f7b');x.fillStyle='#f2ecff';x.fillText('= ??? PTS',92,157);x.fillStyle='#ffd23f';x.fillText('UFOの破片で連鎖撃破！',58,180);
+}
+function loop(){update();draw();requestAnimationFrame(loop)}
+loop();
+const K={ArrowLeft:'l',KeyA:'l',ArrowRight:'r',KeyD:'r'};
+addEventListener('keydown',e=>{if(K[e.code]){keys[K[e.code]]=1;e.preventDefault()}
+if(e.code==='Space'){e.preventDefault();if(state==='play')fire();else if(state!=='pause')start()}
+if(e.code==='KeyP'){if(state==='play'){state='pause';$('ovt').textContent='一時停止';$('ovp').textContent='P キーかボタンで再開';$('go').textContent='再開';$('ov').hidden=false}else if(state==='pause')resume()}});
+addEventListener('keyup',e=>{if(K[e.code])keys[K[e.code]]=0});
+function resume(){state='play';$('ov').hidden=true}
+$('go').addEventListener('click',()=>{snd(440,.1);state==='pause'?resume():start()});
+function hold(id,k){const b=$(id);b.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=1});for(const ev of['pointerup','pointerleave','pointercancel'])b.addEventListener(ev,()=>keys[k]=0)}
+hold('bl','l');hold('br','r');
+$('bf').addEventListener('pointerdown',e=>{e.preventDefault();state==='play'?fire():state==='pause'?resume():start()});
+}
+</script>
+</body>
+</html>
