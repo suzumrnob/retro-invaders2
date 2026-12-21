@@ -46,7 +46,7 @@ button:focus-visible{outline:3px solid var(--grn);outline-offset:2px}
 <button id="br" aria-label="右へ">▶</button>
 </div>
 </div>
-<p class="help">キーボード：← → / A D で移動、スペースで発射、P で一時停止</p>
+<p class="help">キーボード：← → / A D で移動、スペースで発射、P で一時停止、Enter でスタート・もう一度</p>
 <script>
 {
 const cv=document.getElementById('c'),x=cv.getContext('2d'),W=224,H=256;
@@ -151,7 +151,7 @@ spr(S.u[0],66,150,'#ff4f7b');x.fillStyle='#f2ecff';x.fillText('= ??? PTS',92,157
 function loop(){update();draw();requestAnimationFrame(loop)}
 loop();
 const K={ArrowLeft:'l',KeyA:'l',ArrowRight:'r',KeyD:'r'};
-addEventListener('keydown',e=>{if(K[e.code]){keys[K[e.code]]=1;e.preventDefault()}
+addEventListener('keydown',e=>{if(K[e.code]){keys[K[e.code]]=1;e.preventDefault()}if((e.code==='Enter'||e.code==='NumpadEnter')&&!(e.target&&e.target.tagName==='BUTTON')){if(state==='pause'){e.preventDefault();resume()}else if(state!=='play'){e.preventDefault();start()}}
 if(e.code==='Space'){e.preventDefault();if(state==='play')fire();else if(state!=='pause')start()}
 if(e.code==='KeyP'){if(state==='play'){state='pause';$('ovt').textContent='一時停止';$('ovp').textContent='P キーかボタンで再開';$('go').textContent='再開';$('ov').hidden=false}else if(state==='pause')resume()}});
 addEventListener('keyup',e=>{if(K[e.code])keys[K[e.code]]=0});
